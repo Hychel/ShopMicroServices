@@ -1,0 +1,109 @@
+# =====================================================================
+# Весь стек магазину однією командою:  docker compose up --build -d
+# Усі сервіси потрапляють в одну мережу, тому бачать один одного за ім'ям сервісу
+# (rabbitmq, jaeger, catalog, inventory, payment, order ...).
+# =====================================================================
+name: shop
+
+x-dotnet-env: &dotnet-env
+  RabbitMQ__Host: rabbitmq                              # адреса брокера = ім'я сервісу в мережі compose
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317       # куди відправляти трасування (OTLP/gRPC)
+
+services:
+  # ---------- Інфраструктура ----------
+  rabbitmq:
+    image: rabbitmq:4-management                        # офіційний образ із веб-інтерфейсом
+    container_name: shop-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"                                     # AMQP
+      - "15672:15672"                                   # веб-консоль керування (guest / guest)
+    healthcheck:                                        # інші сервіси стартують, лише коли брокер готовий
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    restart: unless-stopped
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.57                # колектор + сховище + UI для трасувань
+    container_name: shop-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"                                   # веб-інтерфейс Jaeger
+    restart: unless-stopped
+
+  # ---------- Бізнес-сервіси ----------
+  catalog:
+    build: { context: ., dockerfile: Shop.Catalog.Service/Dockerfile }
+    image: shop/catalog:latest
+    container_name: shop-catalog
+    environment: *dotnet-env
+    depends_on: [jaeger]
+
+  inventory:
+    build: { context: ., dockerfile: Shop.Inventory.Service/Dockerfile }
+    image: shop/inventory:latest
+    container_name: shop-inventory
+    environment: *dotnet-env
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      jaeger: { condition: service_started }
+
+  payment:
+    build: { context: ., dockerfile: Shop.Payment.Service/Dockerfile }
+    image: shop/payment:latest
+    container_name: shop-payment
+    environment: *dotnet-env
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      jaeger: { condition: service_started }
+
+  order:
+    build: { context: ., dockerfile: Shop.Producer.API/Dockerfile }
+    image: shop/order:multi
+    container_name: shop-order
+    environment:
+      <<: *dotnet-env
+      Services__Catalog: http://catalog:8080
+      Services__Inventory: http://inventory:8080
+      Services__Payment: http://payment:8080
+    ports:
+      - "5080:8080"                                     # Swagger: http://localhost:5080/swagger
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      catalog: { condition: service_started }
+      inventory: { condition: service_started }
+      payment: { condition: service_started }
+
+  projection:
+    build: { context: ., dockerfile: Shop.Consumer.Projection/Dockerfile }
+    image: shop/projection:latest
+    container_name: shop-projection
+    environment: *dotnet-env
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      jaeger: { condition: service_started }
+
+  notifications:
+    build: { context: ., dockerfile: Shop.Consumer.Notifications/Dockerfile }
+    image: shop/notifications:latest
+    container_name: shop-notifications
+    environment: *dotnet-env
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      jaeger: { condition: service_started }
+
+  # ---------- Точка входу + UI ----------
+  gateway:
+    build: { context: ., dockerfile: Shop.Gateway/Dockerfile }
+    image: shop/gateway:latest
+    container_name: shop-gateway
+    environment: *dotnet-env
+    ports:
+      - "5000:8080"                                     # UI та API: http://localhost:5000
+    depends_on: [order, catalog, inventory, payment, projection, notifications]

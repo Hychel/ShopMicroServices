@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Інтернет-магазин — мікросервіси</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #667085; --line: #e3e6ec;
+    --accent: #2f5bea; --ok: #14804a; --bad: #c62828; --warn: #a15c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #12151c; --card: #1b2029; --text: #e8ebf2; --muted: #98a2b3; --line: #2c3340;
+            --accent: #6d8dff; --ok: #4cc38a; --bad: #ff7b7b; --warn: #f0b35a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); background: var(--card);
+           display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; margin: 0; }
+  header nav a { margin-right: 14px; color: var(--accent); text-decoration: none; font-size: 14px; }
+  header nav a:hover { text-decoration: underline; }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; display: grid; gap: 16px;
+         grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  section.wide { grid-column: 1 / -1; }
+  h2 { font-size: 15px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
+                  background: var(--bg); color: var(--text); font-size: 14px; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--text); }
+  .check input { width: auto; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  button { padding: 9px 14px; border: 0; border-radius: 6px; cursor: pointer; font-size: 14px;
+           background: var(--accent); color: #fff; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button:disabled { opacity: .5; cursor: wait; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; }
+  .table-wrap { overflow-x: auto; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; border: 1px solid var(--line); }
+  .Completed { color: var(--ok); border-color: var(--ok); }
+  .Cancelled { color: var(--bad); border-color: var(--bad); }
+  .Placed, .Created, .Paid, .Shipped { color: var(--warn); border-color: var(--warn); }
+  #result { font-family: ui-monospace, Consolas, monospace; font-size: 13px; white-space: pre-wrap;
+            word-break: break-word; color: var(--muted); }
+  #result.err { color: var(--bad); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛒 Інтернет-магазин · мікросервіси + RabbitMQ + Jaeger</h1>
+  <nav>
+    <a id="lnkJaeger" href="#" target="_blank" rel="noopener">Jaeger</a>
+    <a id="lnkRabbit" href="#" target="_blank" rel="noopener">RabbitMQ</a>
+    <a id="lnkSwagger" href="#" target="_blank" rel="noopener">Swagger (Order)</a>
+  </nav>
+</header>
+
+<main>
+  <section>
+    <h2>Нове замовлення</h2>
+    <label for="customer">Клієнт</label>
+    <input id="customer" value="customer-001">
+    <label for="product">Товар</label>
+    <select id="product"></select>
+    <label for="qty">Кількість</label>
+    <input id="qty" type="number" min="1" value="1">
+    <label class="check"><input id="fail" type="checkbox"> Імітувати збій оплати (Payment.Service)</label>
+    <div class="buttons">
+      <button id="btnClassic">Оформити — класичний (REST)</button>
+      <button id="btnEvent" class="secondary">Оформити — event-driven</button>
+    </div>
+    <p class="hint">
+      Класичний: Order → Inventory → Payment синхронними HTTP-викликами.<br>
+      Event-driven: Order лише публікує подію, далі сервіси реагують через RabbitMQ.<br>
+      Ноутбук має лише 2 шт. на складі — замовте 3, щоб побачити відмову складу.
+    </p>
+  </section>
+
+  <section>
+    <h2>Відповідь API</h2>
+    <div id="result">Ще немає запитів.</div>
+  </section>
+
+  <section>
+    <h2>Склад (Inventory.Service)</h2>
+    <div class="table-wrap"><table id="stock"><thead><tr><th>Товар</th><th>Доступно</th></tr></thead><tbody></tbody></table></div>
+    <h2 style="margin-top:18px">Сповіщення (Notifications)</h2>
+    <div class="table-wrap"><table id="notes"><thead><tr><th>Час</th><th>Повідомлення</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="wide">
+    <h2>Замовлення (Read Model, Projection.Service)</h2>
+    <div class="table-wrap">
+      <table id="orders">
+        <thead><tr><th>ID</th><th>Клієнт</th><th>Статус</th><th>Сума, грн</th><th>Позиції</th><th>Примітка</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let products = [];
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+// Посилання на інші сервіси (працює і локально, і в GitHub Codespaces)
+function portUrl(port) {
+  const h = location.hostname;
+  if (h.endsWith(".app.github.dev")) {
+    return location.protocol + "//" + h.replace(/-\d+\./, "-" + port + ".") + "/";
+  }
+  return location.protocol + "//" + h + ":" + port + "/";
+}
+$("#lnkJaeger").href = portUrl(16686);
+$("#lnkRabbit").href = portUrl(15672);
+$("#lnkSwagger").href = portUrl(5080) + "swagger";
+
+async function api(path, options) {
+  try {
+    const r = await fetch(path, options);
+    const text = await r.text();
+    let data = text;
+    try { data = JSON.parse(text); } catch { /* не JSON */ }
+    return { ok: r.ok, status: r.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, data: String(e) };
+  }
+}
+
+async function loadProducts() {
+  const r = await api("/api/catalog/products");
+  if (!r.ok) { $("#product").innerHTML = "<option>Каталог недоступний</option>"; return; }
+  products = r.data;
+  $("#product").innerHTML = products
+    .map(p => `<option value="${p.id}">${esc(p.name)} — ${p.price} грн</option>`).join("");
+}
+
+async function checkout(kind) {
+  const buttons = [$("#btnClassic"), $("#btnEvent")];
+  buttons.forEach(b => b.disabled = true);
+  const body = {
+    customerId: $("#customer").value,
+    productId: Number($("#product").value),
+    quantity: Number($("#qty").value),
+    simulatePaymentFailure: $("#fail").checked
+  };
+  const started = performance.now();
+  const r = await api("/api/orders/" + kind, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const total = Math.round(performance.now() - started);
+  const box = $("#result");
+  box.className = r.ok ? "" : "err";
+  box.textContent = "HTTP " + r.status + " · " + total + " мс (разом із мережею)\n" +
+    (typeof r.data === "string" ? r.data : JSON.stringify(r.data, null, 2));
+  buttons.forEach(b => b.disabled = false);
+  refresh();
+}
+
+async function refresh() {
+  const [orders, notes, stock] = await Promise.all([
+    api("/api/readmodel/orders"), api("/api/notifications"), api("/api/inventory/stock")
+  ]);
+
+  if (orders.ok) {
+    $("#orders tbody").innerHTML = orders.data.map(o => `
+      <tr>
+        <td class="mono">${esc(o.id.slice(0, 8))}</td>
+        <td>${esc(o.customer)}</td>
+        <td><span class="tag ${esc(o.status)}">${esc(o.status)}</span></td>
+        <td>${Number(o.total).toFixed(2)}</td>
+        <td>${esc(o.items.join(", "))}</td>
+        <td>${esc(o.note)}</td>
+      </tr>`).join("") || `<tr><td colspan="6">Замовлень ще немає.</td></tr>`;
+  }
+  if (notes.ok) {
+    $("#notes tbody").innerHTML = notes.data.slice(0, 6).map(n => `
+      <tr><td>${new Date(n.at).toLocaleTimeString()}</td><td>${esc(n.message)}</td></tr>`).join("")
+      || `<tr><td colspan="2">Сповіщень ще немає.</td></tr>`;
+  }
+  if (stock.ok) {
+    $("#stock tbody").innerHTML = stock.data.map(s => {
+      const p = products.find(x => x.id === s.productId);
+      return `<tr><td>${esc(p ? p.name : "Товар " + s.productId)}</td><td>${s.available}</td></tr>`;
+    }).join("");
+  }
+}
+
+$("#btnClassic").addEventListener("click", () => checkout("checkout-classic"));
+$("#btnEvent").addEventListener("click", () => checkout("checkout"));
+
+loadProducts().then(refresh);
+setInterval(refresh, 1500);
+</script>
+</body>
+</html>

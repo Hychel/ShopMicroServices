@@ -1,0 +1,15 @@
+# =====================================================================
+# ДЛЯ ПОРІВНЯННЯ РОЗМІРУ (завдання 5 лаби 4): ОДНОСТАДІЙНА збірка Order.Service.
+# Фінальний образ = SDK + вихідний код + obj/bin + результат публікації.
+# Збирати з кореня рішення:
+#   docker build -f docker/Dockerfile.single-stage -t shop/order:single .
+# =====================================================================
+FROM mcr.microsoft.com/dotnet/sdk:8.0
+WORKDIR /src
+# Копіюємо ВСЕ рішення (код, тести, документацію) — усе залишиться в образі.
+COPY . .
+RUN dotnet publish Shop.Producer.API/Shop.Producer.API.csproj -c Release -o /app
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://+:8080
+EXPOSE 8080
+ENTRYPOINT ["dotnet", "Shop.Producer.API.dll"]
