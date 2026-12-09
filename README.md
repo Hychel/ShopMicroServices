@@ -1,9 +1,5 @@
 # Інтернет-магазин: мікросервіси + RabbitMQ + OpenTelemetry/Jaeger + Docker
 
-Один проєкт, який закриває **лабораторну №3** (мікросервісна архітектура, класичний vs event-driven,
-трасування, UI) та **лабораторну №4** (Docker-образи, docker-compose, RabbitMQ, multi-stage).
-Побудований поверх вашої лаби 2 (`shop.events`, агрегат замовлення, Projection, Notifications).
-
 ## Архітектура
 
 ```
