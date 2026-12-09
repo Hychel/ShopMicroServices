@@ -6,7 +6,6 @@ builder.Services.AddShopTracing("shop-catalog");
 
 var app = builder.Build();
 
-// Власна "база" сервісу (Database-per-Service) — для лаби достатньо пам'яті.
 var products = new[]
 {
     new ProductDto(1, "iPhone 15", 50000m),

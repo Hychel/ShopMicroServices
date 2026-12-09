@@ -53,7 +53,7 @@
 </head>
 <body>
 <header>
-  <h1>🛒 Інтернет-магазин · мікросервіси + RabbitMQ + Jaeger</h1>
+  <h1>🛒 Інтернет-магазин</h1>
   <nav>
     <a id="lnkJaeger" href="#" target="_blank" rel="noopener">Jaeger</a>
     <a id="lnkRabbit" href="#" target="_blank" rel="noopener">RabbitMQ</a>
@@ -70,15 +70,14 @@
     <select id="product"></select>
     <label for="qty">Кількість</label>
     <input id="qty" type="number" min="1" value="1">
-    <label class="check"><input id="fail" type="checkbox"> Імітувати збій оплати (Payment.Service)</label>
+    <label class="check"><input id="fail" type="checkbox"> Імітувати збій оплати</label>
     <div class="buttons">
       <button id="btnClassic">Оформити — класичний (REST)</button>
       <button id="btnEvent" class="secondary">Оформити — event-driven</button>
     </div>
     <p class="hint">
-      Класичний: Order → Inventory → Payment синхронними HTTP-викликами.<br>
+      Класичний: Order -> Inventory -> Payment синхронними HTTP-викликами.<br>
       Event-driven: Order лише публікує подію, далі сервіси реагують через RabbitMQ.<br>
-      Ноутбук має лише 2 шт. на складі — замовте 3, щоб побачити відмову складу.
     </p>
   </section>
 
@@ -88,14 +87,14 @@
   </section>
 
   <section>
-    <h2>Склад (Inventory.Service)</h2>
+    <h2>Склад</h2>
     <div class="table-wrap"><table id="stock"><thead><tr><th>Товар</th><th>Доступно</th></tr></thead><tbody></tbody></table></div>
-    <h2 style="margin-top:18px">Сповіщення (Notifications)</h2>
+    <h2 style="margin-top:18px">Сповіщення</h2>
     <div class="table-wrap"><table id="notes"><thead><tr><th>Час</th><th>Повідомлення</th></tr></thead><tbody></tbody></table></div>
   </section>
 
   <section class="wide">
-    <h2>Замовлення (Read Model, Projection.Service)</h2>
+    <h2>Замовлення</h2>
     <div class="table-wrap">
       <table id="orders">
         <thead><tr><th>ID</th><th>Клієнт</th><th>Статус</th><th>Сума, грн</th><th>Позиції</th><th>Примітка</th></tr></thead>
